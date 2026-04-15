@@ -1,0 +1,106 @@
+CREATE TABLE Student ( 
+    student_id INT PRIMARY KEY, 
+    first_name VARCHAR(50), 
+    last_name VARCHAR(50) 
+); 
+  
+CREATE TABLE Course ( 
+    course_id INT PRIMARY KEY, 
+    department VARCHAR(50), 
+    course_number VARCHAR(10), 
+    course_name VARCHAR(100), 
+    semester VARCHAR(20), 
+    year INT 
+); 
+  
+CREATE TABLE Category ( 
+    category_id INT PRIMARY KEY, 
+    course_id INT, 
+    category_name VARCHAR(50), 
+    weight DECIMAL(5,2),
+    FOREIGN KEY (course_id) REFERENCES Course(course_id) 
+); 
+  
+CREATE TABLE Assignment ( 
+    assignment_id INT PRIMARY KEY, 
+    course_id INT, 
+    category_id INT, 
+    title VARCHAR(100), 
+    max_score DECIMAL(5,2), 
+    FOREIGN KEY (course_id) REFERENCES Course(course_id), 
+    FOREIGN KEY (category_id) REFERENCES Category(category_id) 
+); 
+  
+CREATE TABLE Enrollment ( 
+    student_id INT, 
+    course_id INT, 
+    PRIMARY KEY (student_id, course_id), 
+    FOREIGN KEY (student_id) REFERENCES Student(student_id), 
+    FOREIGN KEY (course_id) REFERENCES Course(course_id) 
+); 
+  
+CREATE TABLE Score ( 
+    student_id INT, 
+    assignment_id INT, 
+    score DECIMAL(5,2), 
+    PRIMARY KEY (student_id, assignment_id), 
+    FOREIGN KEY (student_id) REFERENCES Student(student_id), 
+    FOREIGN KEY (assignment_id) REFERENCES Assignment(assignment_id) 
+); 
+
+INSERT INTO Student VALUES (1, 'Alice', 'Smith'), (2, 'Bob', 'Johnson'), (3, 'Carol', 'Quinn'); 
+INSERT INTO Course VALUES (101, 'CS', '3114', 'Data Structures', 'Fall', 2026); 
+INSERT INTO Enrollment VALUES (1, 101), (2, 101), (3, 101); 
+INSERT INTO Category VALUES (1, 101, 'Homework', 50.00), (2, 101, 'Tests', 50.00); 
+INSERT INTO Assignment VALUES (501, 101, 1, 'HW 1', 100), (502, 101, 2, 'Exam 1', 100); 
+INSERT INTO Score VALUES (1, 501, 90), (1, 502, 80), (2, 501, 70), (2, 502, 60), (3, 501, 95), (3, 502, 85); 
+
+SELECT AVG(score), MAX(score), MIN(score) FROM Score WHERE assignment_id = 501; 
+
+SELECT s.first_name, s.last_name FROM Student s 
+JOIN Enrollment e ON s.student_id = e.student_id 
+WHERE e.course_id = 101; 
+
+SELECT s.first_name, s.last_name, a.title, sc.score  
+FROM Student s 
+JOIN Score sc ON s.student_id = sc.student_id 
+JOIN Assignment a ON sc.assignment_id = a.assignment_id 
+WHERE a.course_id = 101; 
+
+INSERT INTO Assignment (assignment_id, course_id, category_id, title, max_score)  
+VALUES (503, 101, 1, 'HW 2', 100); 
+
+UPDATE Category SET weight = 40.00 WHERE category_id = 1; 
+UPDATE Category SET weight = 60.00 WHERE category_id = 2; 
+
+UPDATE Score SET score = score + 2 WHERE assignment_id = 501; 
+
+UPDATE Score SET score = score + 2  
+WHERE assignment_id = 501  
+AND student_id IN (SELECT student_id FROM Student WHERE last_name LIKE '%Q%'); 
+
+SELECT SUM(cat_avg * weight / 100) as Final_Grade 
+FROM ( 
+    SELECT c.weight, AVG(s.score / a.max_score * 100) as cat_avg 
+    FROM Score s 
+    JOIN Assignment a ON s.assignment_id = a.assignment_id 
+    JOIN Category c ON a.category_id = c.category_id 
+    WHERE s.student_id = 1 AND a.course_id = 101 
+    GROUP BY c.category_id, c.weight 
+) as CategoryScores; 
+
+WITH RankedScores AS ( 
+    SELECT s.score, a.max_score, c.weight, c.category_id, 
+           ROW_NUMBER() OVER(PARTITION BY c.category_id ORDER BY s.score ASC) as rank_lowest 
+    FROM Score s 
+    JOIN Assignment a ON s.assignment_id = a.assignment_id 
+    JOIN Category c ON a.category_id = c.category_id 
+    WHERE s.student_id = 1 AND a.course_id = 101 
+) 
+SELECT SUM(cat_avg * weight / 100)  
+FROM ( 
+    SELECT weight, AVG(score / max_score * 100) as cat_avg 
+    FROM RankedScores 
+    WHERE rank_lowest > 1
+    GROUP BY category_id, weight 
+) as AdjustedGrades;
